@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>3D City Builder</title>
+<style>
+body { margin: 0; overflow: hidden; font-family: Arial; }
+#ui {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgba(255,255,255,0.9);
+    padding: 10px;
+    border-radius: 8px;
+}
+button { margin: 3px; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+    💰 Argent: <span id="money">500</span><br>
+    👥 Population: <span id="pop">0</span><br>
+    💵 Taxes: <span id="tax">10</span>%<br><br>
+
+    <button onclick="selectTool('road')">Route (5)</button>
+    <button onclick="selectTool('house')">Maison (20)</button>
+    <button onclick="selectTool('building')">Immeuble (50)</button>
+    <button onclick="changeTax()">Changer Taxes</button>
+    <button onclick="saveGame()">💾 Sauver</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+
+let scene = new THREE.Scene();
+let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+let renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+camera.position.set(10,15,20);
+camera.lookAt(0,0,0);
+
+let gridSize = 20;
+let tileSize = 2;
+let money = 500;
+let population = 0;
+let taxRate = 10;
+let selectedTool = "road";
+
+let cityData = [];
+
+function updateUI(){
+    document.getElementById("money").textContent = money;
+    document.getElementById("pop").textContent = population;
+    document.getElementById("tax").textContent = taxRate;
+}
+
+function selectTool(tool){
+    selectedTool = tool;
+}
+
+function changeTax(){
+    taxRate = prompt("Nouveau taux (%)", taxRate);
+    taxRate = parseInt(taxRate);
+    updateUI();
+}
+
+function createGround(){
+    let geometry = new THREE.PlaneGeometry(gridSize*tileSize, gridSize*tileSize, gridSize, gridSize);
+    let material = new THREE.MeshBasicMaterial({color:0x3cb371, wireframe:true});
+    let ground = new THREE.Mesh(geometry, material);
+    ground.rotation.x = -Math.PI/2;
+    scene.add(ground);
+}
+createGround();
+
+function addTile(x,z,type){
+    let cost = {road:5, house:20, building:50};
+    if(money < cost[type]) return;
+
+    if(type !== "road"){
+        let nearRoad = cityData.some(t => 
+            t.type==="road" &&
+            Math.abs(t.x-x)<=1 &&
+            Math.abs(t.z-z)<=1
+        );
+        if(!nearRoad){
+            alert("Besoin d'une route !");
+            return;
+        }
+    }
+
+    let height = type==="building" ? 6 : 3;
+    if(type==="road") height = 0.1;
+
+    let geometry = new THREE.BoxGeometry(tileSize,height,tileSize);
+    let colors = {road:0x333333, house:0xffff00, building:0x888888};
+    let material = new THREE.MeshBasicMaterial({color:colors[type]});
+    let cube = new THREE.Mesh(geometry, material);
+
+    cube.position.set(x*tileSize, height/2, z*tileSize);
+    scene.add(cube);
+
+    cityData.push({x,z,type});
+    money -= cost[type];
+
+    if(type==="house") population += 5;
+    if(type==="building") population += 20;
+
+    updateUI();
+}
+
+renderer.domElement.addEventListener("click", function(event){
+    let mouse = new THREE.Vector2(
+        (event.clientX/window.innerWidth)*2-1,
+        -(event.clientY/window.innerHeight)*2+1
+    );
+
+    let raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(mouse, camera);
+    let intersects = raycaster.intersectObjects(scene.children);
+
+    if(intersects.length>0){
+        let point = intersects[0].point;
+        let x = Math.floor(point.x/tileSize);
+        let z = Math.floor(point.z/tileSize);
+        addTile(x,z,selectedTool);
+    }
+});
+
+function generateIncome(){
+    let income = population * (taxRate/100);
+    money += Math.floor(income);
+    updateUI();
+}
+setInterval(generateIncome, 3000);
+
+function saveGame(){
+    localStorage.setItem("citySave", JSON.stringify({
+        money,population,taxRate,cityData
+    }));
+    alert("Sauvegardé !");
+}
+
+function loadGame(){
+    let save = localStorage.getItem("citySave");
+    if(!save) return;
+    let data = JSON.parse(save);
+
+    money = data.money;
+    population = data.population;
+    taxRate = data.taxRate;
+    cityData = data.cityData;
+
+    cityData.forEach(t => addTile(t.x,t.z,t.type));
+    updateUI();
+}
+loadGame();
+
+function animate(){
+    requestAnimationFrame(animate);
+    renderer.render(scene,camera);
+}
+animate();
+
+</script>
+</body>
+</html>
